@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تفريغ محاضرات طب اسنان - PDF</title>
+<style>
+body{font-family:system-ui;background:#0f172a;color:#fff;padding:14px}
+.box{background:#1e293b;padding:16px;border-radius:14px}
+input,select,button{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:0}
+button{background:#22c55e;font-weight:bold;font-size:16px}
+button.pdf{background:#2563eb;color:#fff}
+textarea{width:100%;height:220px;padding:10px;border-radius:8px}
+.topic{background:#fff;color:#111;border-radius:14px;padding:14px;margin:14px 0;page-break-inside:avoid}
+.topic h2{font-size:22px;margin:4px 0}
+.topic .img{font-size:64px;text-align:center;background:#e0f2fe;border-radius:12px;padding:10px}
+.arrow{text-align:center;font-size:28px;color:#2563eb}
+.ex{background:#f1f5f9;padding:10px;border-radius:8px}
+.example{background:#fef9c3;padding:10px;border-radius:8px;margin-top:8px}
+.small{font-size:13px;color:#cbd5e1}
+@media print{body{background:#fff;color:#000}.box{display:none}.topic{border:1px solid #ddd}}
+</style>
+</head>
+<body>
+<div class="box">
+<h2>🦷 تفريغ محاضرة طب اسنان - كامل PDF</h2>
+<p class="small">يقبل من ثواني الى ساعتين، يفرغ كامل بدون تغيير كلام الدكتور، وينظم كل موضوع لوحده</p>
+<label>مفتاح Groq</label>
+<input id="key" type="password" placeholder="gsk_...">
+<label>ملف المحاضرة (صوت / فيديو)</label>
+<input id="file" type="file" accept="audio/*,video/*">
+<label>اللغة</label>
+<select id="lang"><option value="auto">عربي + انجليزي - تلقائي</option><option value="ar">عربي</option><option value="en">انجليزي</option></select>
+<button onclick="start()">🎙️ ابدأ التفريغ الكامل</button>
+<p id="status">جاهز</p>
+<textarea id="out" placeholder="النص الكامل بيطلع هنا..."></textarea>
+<button onclick="makeTopics()">✨ نظم حسب المواضيع + صور 3D</button>
+<button class="pdf" onclick="window.print()">📄 تحميل PDF جاهز</button>
+</div>
+<div id="topics"></div>
+<script>
+async function start(){
+ const key=document.getElementById('key').value.trim();
+ const file=document.getElementById('file').files[0];
+ const lang=document.getElementById('lang').value;
+ if(!key) return alert('الصق مفتاح Groq');
+ if(!file) return alert('اختر المقطع الصوتي');
+ document.getElementById('status').innerText='جاري فك الصوت...';
+ try{
+  const buf=await file.arrayBuffer();
+  const ctx=new AudioContext();
+  const audio=await ctx.decodeAudioData(buf);
+  const chunkSec=10*60; let full='';
+  const total=Math.ceil(audio.duration/chunkSec);
+  for(let i=0;i<total;i++){
+    document.getElementById('status').innerText=`تفريغ الجزء ${i+1} من ${total} - بدون حذف اي كلمة...`;
+    const s=Math.floor(i*chunkSec*audio.sampleRate);
+    const e=Math.min(audio.length, Math.floor((i+1)*chunkSec*audio.sampleRate));
+    const len=e-s;
+    const off=new OfflineAudioContext(1,len,audio.sampleRate);
+    const src=off.createBufferSource(); src.buffer=audio; src.connect(off.destination); src.start(0,-i*chunkSec);
+    const rendered=await off.startRendering();
+    const wav=encodeWav(rendered);
+    const form=new FormData();
+    form.append('file', new Blob([wav],{type:'audio/wav'}), `part${i}.wav`);
+    form.append('model','whisper-large-v3-turbo');
+    form.append('response_format','text');
+    if(lang!=='auto') form.append('language',lang);
+    const res=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+key},body:form});
+    if(!res.ok) throw new Error(await res.text());
+    full+=`\n\n--- الجزء ${i+1} ---\n`+(await res.text());
+    document.getElementById('out').value=full;
+  }
+  document.getElementById('status').innerText='تم التفريغ كامل ✅ اضغط نظم حسب المواضيع';
+ }catch(e){ alert(e.message); }
+}
+function encodeWav(a){
+ const ch=a.getChannelData(0); const sr=a.sampleRate;
+ const buf=new ArrayBuffer(44+ch.length*2); const v=new DataView(buf);
+ const ws=(o,s)=>{for(let i=0;i<s.length;i++) v.setUint8(o+i,s.charCodeAt(i))};
+ ws(0,'RIFF'); v.setUint32(4,36+ch.length*2,true); ws(8,'WAVE'); ws(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true); v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); ws(36,'data'); v.setUint32(40,ch.length*2,true);
+ let o=44; for(let i=0;i<ch.length;i++){let s=Math.max(-1,Math.min(1,ch[i])); v.setInt16(o,s<0?s*0x8000:s*0x7FFF,true); o+=2;}
+ return buf;
+}
+function makeTopics(){
+ const text=document.getElementById('out').value.trim();
+ if(!text) return alert('فرغ اولاً');
+ const parts=text
